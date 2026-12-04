@@ -1,6 +1,6 @@
 const Parqueadero = require('../models/parqueadero');
 const Disponibilidad = require('../models/disponibilidad');
-const Tarifa = require('../models/tarifa');
+const Tarifa = require('../models/Tarifa');
 const TipoVehiculo = require('../models/tipoVehiculo');
 // Registrar un nuevo parqueadero (HU-01 / RF-01)
 async function crearParqueadero(req, res) {
