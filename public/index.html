@@ -1,67 +1,145 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <title>ParkSys - Disponibilidad</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkSys — Parqueaderos y Disponibilidad</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="contenedor">
-    <h1>ParkSys</h1>
-    <p class="subtitulo">Control de disponibilidad de parqueaderos</p>
+  <div class="app">
+    <header class="header">
+      <div>
+        <h1>ParkSys</h1>
+        <p>Consulta de parqueaderos, cupos disponibles y tarifas</p>
+      </div>
+      <button type="button" class="btn-secundario" id="btn-refrescar">Actualizar vista</button>
+    </header>
 
-    <div id="lista-cupos" class="lista-cupos">Cargando datos...</div>
+    <section class="filtros" aria-label="Filtros de búsqueda">
+      <input
+        type="text"
+        id="filtro-ciudad"
+        placeholder="Filtrar por ciudad (ej. Bogotá, Ibagué)..."
+      />
+      <select id="filtro-disponible">
+        <option value="">Todos los parqueaderos</option>
+        <option value="true">Solo con cupo disponible</option>
+      </select>
+      <button type="button" id="btn-buscar">Buscar</button>
+      <button type="button" class="btn-secundario" id="btn-limpiar">Limpiar</button>
+    </section>
 
-    <div class="caja-form">
-      <h2>Actualizar cupos manualmente</h2>
-      <form id="form-actualizar">
+    <main id="grid-parqueaderos" class="grid-parqueaderos">
+      <p>Cargando parqueaderos...</p>
+    </main>
+
+    <section class="panel-admin">
+      <h2>Actualización manual de cupos</h2>
+      <form id="form-cupos" class="form-cupos">
         <label>
-          ID Parqueadero:
-          <input type="number" id="id_parqueadero" value="1" required>
+          ID Parqueadero
+          <input type="number" id="id_parqueadero" min="1" value="1" required />
         </label>
-
         <label>
-          Cupos disponibles:
-          <input type="number" id="cupos_disponibles" min="0" required>
+          Cupos disponibles
+          <input type="number" id="cupos_disponibles" min="0" required />
         </label>
-
-        <button type="submit">Guardar</button>
+        <button type="submit">Guardar cupos</button>
       </form>
-      <p id="mensaje"></p>
-    </div>
+      <p id="mensaje-estado"></p>
+    </section>
   </div>
 
   <script>
-    const listaCupos = document.getElementById('lista-cupos');
-    const formActualizar = document.getElementById('form-actualizar');
-    const mensaje = document.getElementById('mensaje');
+    const grid = document.getElementById('grid-parqueaderos');
+    const filtroCiudad = document.getElementById('filtro-ciudad');
+    const filtroDisponible = document.getElementById('filtro-disponible');
+    const formCupos = document.getElementById('form-cupos');
+    const mensajeEstado = document.getElementById('mensaje-estado');
 
-    async function traerDisponibilidad() {
+    function formatearPesos(valor) {
+      if (typeof valor !== 'number') return valor;
+      return new Intl.NumberFormat('es-CO', {
+        style: 'currency',
+        currency: 'COP',
+        maximumFractionDigits: 0
+      }).format(valor);
+    }
+
+    async function cargarParqueaderos() {
+      grid.innerHTML = '<p>Cargando parqueaderos...</p>';
+      const params = new URLSearchParams();
+      if (filtroCiudad.value.trim()) {
+        params.set('ciudad', filtroCiudad.value.trim());
+      }
+      if (filtroDisponible.value) {
+        params.set('disponible', filtroDisponible.value);
+      }
+
+      const query = params.toString() ? `?${params.toString()}` : '';
+
       try {
-        const res = await fetch('/api/disponibilidad');
+        const res = await fetch(`/api/parqueaderos${query}`);
+        if (!res.ok) throw new Error('Error al consultar la API');
         const datos = await res.json();
 
-        if (datos.length === 0) {
-          listaCupos.innerHTML = '<p>No hay parqueaderos registrados en disponibilidad.</p>';
+        if (!Array.isArray(datos) || datos.length === 0) {
+          grid.innerHTML = '<p>No se encontraron parqueaderos con esos filtros.</p>';
           return;
         }
 
-        listaCupos.innerHTML = datos.map(item => `
-          <div class="tarjeta">
-            <h3>Parqueadero #${item.id_parqueadero}</h3>
-            <p>Disponibles: <strong>${item.cupos_disponibles}</strong> de ${item.capacidad_total}</p>
-            <small>Manual: ${item.actualizacion_manual ? 'Sí' : 'No'}</small>
-          </div>
-        `).join('');
+        grid.innerHTML = datos.map((p) => {
+          const disp = p.disponibilidad || {};
+          const disponibles = disp.cupos_disponibles ?? 0;
+          const total = disp.capacidad_total ?? p.capacidad_total ?? 0;
+          const hayCupo = disponibles > 0;
+
+          const tarifasHtml = Array.isArray(p.tarifas) && p.tarifas.length > 0
+            ? `<ul class="tarifas-lista">${p.tarifas.map(t => `
+                <li>
+                  <strong>${t.tipo_vehiculo || 'Vehículo'}:</strong>
+                  Hora ${formatearPesos(t.valorHora)} · Fracción ${formatearPesos(t.valorFraccion)}
+                </li>
+              `).join('')}</ul>`
+            : '<p class="ciudad">Sin tarifas registradas</p>';
+
+          return `
+            <article class="tarjeta">
+              <div>
+                <div class="tarjeta-top">
+                  <div>
+                    <h3>${p.nombre || `Parqueadero #${p.id_parqueadero}`}</h3>
+                    <p class="ciudad">ID #${p.id_parqueadero} · ${p.ciudad || 'Sin ciudad'}</p>
+                  </div>
+                  <span class="badge ${hayCupo ? 'disponible' : 'lleno'}">
+                    ${hayCupo ? 'Disponible' : 'Sin cupo'}
+                  </span>
+                </div>
+                ${p.direccion ? `<p class="ciudad" style="margin-top:6px;">${p.direccion}</p>` : ''}
+              </div>
+
+              <div class="cupos-box">
+                Cupos: <strong>${disponibles}</strong> / ${total}
+                ${disp.actualizacion_manual ? '<span class="ciudad"> · Manual</span>' : ''}
+              </div>
+
+              <div>${tarifasHtml}</div>
+            </article>
+          `;
+        }).join('');
       } catch (err) {
-        listaCupos.innerHTML = '<p>Error al cargar los datos.</p>';
+        grid.innerHTML = `<p style="color:#991b1b;">No se pudieron cargar los parqueaderos: ${err.message}</p>`;
       }
     }
 
-    formActualizar.addEventListener('submit', async (e) => {
+    formCupos.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('id_parqueadero').value;
       const cupos = Number(document.getElementById('cupos_disponibles').value);
+
+      mensajeEstado.style.color = '#475569';
+      mensajeEstado.textContent = 'Guardando cambios...';
 
       try {
         const res = await fetch(`/api/disponibilidad/${id}/cupos`, {
@@ -69,25 +147,32 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cupos_disponibles: cupos })
         });
-
         const data = await res.json();
 
         if (!res.ok) {
-          mensaje.style.color = 'crimson';
-          mensaje.textContent = data.mensaje || 'No se pudo actualizar';
+          mensajeEstado.style.color = '#991b1b';
+          mensajeEstado.textContent = data.mensaje || 'No se pudo actualizar el cupo';
           return;
         }
 
-        mensaje.style.color = 'green';
-        mensaje.textContent = data.mensaje || 'Actualizado';
-        traerDisponibilidad();
+        mensajeEstado.style.color = '#166534';
+        mensajeEstado.textContent = data.mensaje || 'Cupos actualizados correctamente';
+        cargarParqueaderos();
       } catch (err) {
-        mensaje.style.color = 'crimson';
-        mensaje.textContent = 'Error de conexión con el servidor';
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = 'Error de conexión con el servidor';
       }
     });
 
-    traerDisponibilidad();
+    document.getElementById('btn-buscar').addEventListener('click', cargarParqueaderos);
+    document.getElementById('btn-refrescar').addEventListener('click', cargarParqueaderos);
+    document.getElementById('btn-limpiar').addEventListener('click', () => {
+      filtroCiudad.value = '';
+      filtroDisponible.value = '';
+      cargarParqueaderos();
+    });
+
+    cargarParqueaderos();
   </script>
 </body>
 </html>

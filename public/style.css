@@ -1,74 +1,203 @@
-body {
-  font-family: Arial, Helvetica, sans-serif;
-  background-color: #f2f4f7;
-  color: #222;
-  margin: 0;
-  padding: 20px;
+:root {
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --text: #1e293b;
+  --muted: #64748b;
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --border: #e2e8f0;
+  --ok-bg: #dcfce7;
+  --ok-text: #166534;
+  --warn-bg: #fee2e2;
+  --warn-text: #991b1b;
 }
 
-.contenedor {
-  max-width: 800px;
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  padding: 24px 16px;
+}
+
+.app {
+  max-width: 1040px;
   margin: 0 auto;
 }
 
-h1 {
-  margin-bottom: 5px;
-}
-
-.subtitulo {
-  color: #555;
-  margin-top: 0;
-  margin-bottom: 20px;
-}
-
-.lista-cupos {
+.header {
   display: flex;
   flex-wrap: wrap;
-  gap: 15px;
-  margin-bottom: 25px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
-.tarjeta {
-  background: #fff;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
-  padding: 15px;
-  width: 220px;
+.header h1 {
+  font-size: 1.75rem;
+  color: var(--primary);
 }
 
-.tarjeta h3 {
-  margin-top: 0;
-  margin-bottom: 8px;
+.header p {
+  color: var(--muted);
+  font-size: 0.95rem;
 }
 
-.caja-form {
-  background: #fff;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
-  padding: 15px;
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--card);
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin-bottom: 22px;
 }
 
-.caja-form input {
-  padding: 6px;
-  margin-right: 10px;
-  margin-top: 5px;
-  width: 110px;
+.filtros input,
+.filtros select,
+.filtros button,
+.form-cupos input,
+.form-cupos button {
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+}
+
+.filtros input {
+  flex: 1;
+  min-width: 180px;
 }
 
 button {
-  padding: 7px 14px;
-  background-color: #1f6feb;
-  color: white;
-  border: none;
-  border-radius: 4px;
+  background: var(--primary);
+  color: #fff;
+  border: none !important;
   cursor: pointer;
+  font-weight: 600;
+  transition: background 0.15s ease;
 }
 
 button:hover {
-  background-color: #1756be;
+  background: var(--primary-hover);
 }
 
-#mensaje {
+.btn-secundario {
+  background: #475569 !important;
+}
+
+.btn-secundario:hover {
+  background: #334155 !important;
+}
+
+.grid-parqueaderos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.tarjeta {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tarjeta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tarjeta h3 {
+  font-size: 1.1rem;
+}
+
+.ciudad {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.badge.disponible {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.badge.lleno {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.cupos-box {
+  background: #f8fafc;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.92rem;
+}
+
+.tarifas-lista {
+  list-style: none;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.tarifas-lista li + li {
+  margin-top: 4px;
+}
+
+.panel-admin {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.panel-admin h2 {
+  font-size: 1.15rem;
+  margin-bottom: 12px;
+}
+
+.form-cupos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.form-cupos label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+#mensaje-estado {
   margin-top: 10px;
-  font-weight: bold;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-height: 20px;
 }
