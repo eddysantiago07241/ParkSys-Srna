@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ParkSys — Control de Placas, Tiempo y Cupos</title>
+  <title>ParkSys — Espacios Ocupados, Disponibles e Ingreso</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,17 +11,17 @@
     <header class="header">
       <div>
         <h1>ParkSys</h1>
-        <p>Registro de entrada por placa, cálculo por tiempo y control de cupos</p>
+        <p>Espacios ocupados, disponibles e ingreso de vehículos</p>
       </div>
       <div class="resumen-cupos" id="resumen-cupos">
         <span class="pill pill-ocupados">Ocupados: <strong>0</strong></span>
-        <span class="pill pill-libres">Quedan libres: <strong>0</strong></span>
+        <span class="pill pill-libres">Disponibles: <strong>0</strong></span>
         <span class="pill pill-total">Capacidad: <strong>0</strong></span>
       </div>
     </header>
 
     <section class="panel">
-      <h2>Registrar entrada de vehículo</h2>
+      <h2>Ingresar vehículo</h2>
       <form id="form-entrada" class="grid-form">
         <label>
           Parqueadero
@@ -44,8 +44,6 @@
           <select id="tipo_vehiculo" required>
             <option value="Carro">Carro</option>
             <option value="Moto">Moto</option>
-            <option value="Camioneta">Camioneta</option>
-            <option value="Bicicleta">Bicicleta</option>
           </select>
         </label>
 
@@ -67,7 +65,7 @@
         </label>
 
         <div class="form-accion">
-          <button type="submit">Registrar entrada</button>
+          <button type="submit">Ingresar vehículo</button>
         </div>
       </form>
       <p id="mensaje-estado"></p>
@@ -75,8 +73,8 @@
 
     <section class="panel">
       <div class="panel-header">
-        <h2>Vehículos actualmente dentro y cobro por tiempo</h2>
-        <span class="ayuda-cobro">Cobro: valor hora × horas transcurridas (mínimo 1 hora / fracción redondea arriba)</span>
+        <h2>Vehículos dentro y cobro por tiempo</h2>
+        <span class="ayuda-cobro">Mínimo 1 hora · Fracción adicional redondea hacia arriba</span>
       </div>
 
       <div class="tabla-wrap">
@@ -95,7 +93,7 @@
           </thead>
           <tbody id="cuerpo-vehiculos">
             <tr>
-              <td colspan="8" class="vacio">No hay vehículos registrados todavía.</td>
+              <td colspan="8" class="vacio">No hay vehículos ingresados todavía.</td>
             </tr>
           </tbody>
         </table>
@@ -103,14 +101,14 @@
     </section>
 
     <section class="panel compacto">
-      <h2>Ajuste directo de cupos libres</h2>
+      <h2>Ajustar espacios disponibles manualmente</h2>
       <form id="form-ajuste-cupos" class="form-inline">
         <label>
           Parqueadero
           <select id="ajuste_parqueadero"></select>
         </label>
         <label>
-          Espacios que quedan libres
+          Espacios disponibles
           <input type="number" id="ajuste_libres" min="0" required />
         </label>
         <button type="submit" class="btn-secundario">Guardar cupos</button>
@@ -169,15 +167,11 @@
       const horasEnteras = Math.floor(totalMinutos / 60);
       const minutosRestantes = totalMinutos % 60;
 
-      // Mínimo 1 hora cobrable; cada fracción de hora adicional se redondea hacia arriba
       const horasFacturables = Math.max(1, Math.ceil(diffMs / 3600000));
       const totalPagar = horasFacturables * Number(valorHora || 0);
 
-      const etiquetaTiempo = `${horasEnteras}h ${minutosRestantes}m (${horasFacturables}h cobr.)`;
-
       return {
-        etiquetaTiempo,
-        horasFacturables,
+        etiquetaTiempo: `${horasEnteras}h ${minutosRestantes}m (${horasFacturables}h cobr.)`,
         totalPagar
       };
     }
@@ -188,21 +182,21 @@
 
     function actualizarContadoresCupos() {
       let capacidadTotal = 0;
-      let libresTotal = 0;
+      let disponiblesTotal = 0;
 
       parqueaderos.forEach((p) => {
         const disp = p.disponibilidad || {};
         const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
-        const libres = Number(disp.cupos_disponibles ?? cap);
+        const dispCupos = Number(disp.cupos_disponibles ?? cap);
         capacidadTotal += cap;
-        libresTotal += libres;
+        disponiblesTotal += dispCupos;
       });
 
-      const ocupadosTotal = Math.max(0, capacidadTotal - libresTotal);
+      const ocupadosTotal = Math.max(0, capacidadTotal - disponiblesTotal);
 
       resumenCupos.innerHTML = `
         <span class="pill pill-ocupados">Ocupados: <strong>${ocupadosTotal}</strong></span>
-        <span class="pill pill-libres">Quedan libres: <strong>${libresTotal}</strong></span>
+        <span class="pill pill-libres">Disponibles: <strong>${disponiblesTotal}</strong></span>
         <span class="pill pill-total">Capacidad: <strong>${capacidadTotal}</strong></span>
       `;
     }
@@ -218,9 +212,9 @@
       const opciones = parqueaderos.map((p) => {
         const disp = p.disponibilidad || {};
         const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
-        const libres = Number(disp.cupos_disponibles ?? cap);
-        const ocupados = Math.max(0, cap - libres);
-        return `<option value="${p.id_parqueadero}">#${p.id_parqueadero} — ${p.nombre || 'Sede'} (${ocupados} ocup. / ${libres} libres)</option>`;
+        const dispCupos = Number(disp.cupos_disponibles ?? cap);
+        const ocupados = Math.max(0, cap - dispCupos);
+        return `<option value="${p.id_parqueadero}">#${p.id_parqueadero} — ${p.nombre || 'Sede'} (${ocupados} ocupados / ${dispCupos} disponibles)</option>`;
       }).join('');
 
       selectParqueadero.innerHTML = opciones;
@@ -240,16 +234,16 @@
       if (!p) return;
       const disp = p.disponibilidad || {};
       const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
-      const libres = Number(disp.cupos_disponibles ?? cap);
+      const dispCupos = Number(disp.cupos_disponibles ?? cap);
       inputAjusteLibres.max = cap;
-      inputAjusteLibres.value = libres;
+      inputAjusteLibres.value = dispCupos;
     }
 
-    async function actualizarCuposEnBackend(idParqueadero, nuevosLibres, msgExito) {
+    async function actualizarCuposEnBackend(idParqueadero, nuevosDisponibles, msgExito) {
       const res = await fetch(`/api/disponibilidad/${idParqueadero}/cupos`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cupos_disponibles: Number(nuevosLibres) })
+        body: JSON.stringify({ cupos_disponibles: Number(nuevosDisponibles) })
       });
 
       const data = await res.json();
@@ -280,7 +274,7 @@
       if (!vehiculosActivos.length) {
         cuerpoVehiculos.innerHTML = `
           <tr>
-            <td colspan="8" class="vacio">No hay vehículos registrados todavía.</td>
+            <td colspan="8" class="vacio">No hay vehículos ingresados todavía.</td>
           </tr>
         `;
         return;
@@ -324,19 +318,16 @@
 
       const parq = parqueaderos.find(p => Number(p.id_parqueadero) === idParq);
       const disp = (parq && parq.disponibilidad) || {};
-      const libresActuales = Number(disp.cupos_disponibles ?? 0);
-
-      if (libresActuales <= 0) {
-        mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = `No quedan espacios libres en el parqueadero #${idParq}.`;
-        return;
-      }
+      const disponiblesActuales = Number(disp.cupos_disponibles ?? 0);
+      const nuevosDisponibles = disponiblesActuales > 0 ? disponiblesActuales - 1 : 0;
 
       try {
         await actualizarCuposEnBackend(
           idParq,
-          libresActuales - 1,
-          `Entrada registrada para placa ${placa} (${tipoVehiculo}). Quedan ${libresActuales - 1} espacios libres.`
+          nuevosDisponibles,
+          disponiblesActuales > 0
+            ? `Ingresó ${tipoVehiculo} (${placa}). Quedan ${nuevosDisponibles} disponibles.`
+            : `Ingresó ${tipoVehiculo} (${placa}) sin cupos libres previos (0 disponibles).`
         );
 
         vehiculosActivos.unshift({
@@ -370,8 +361,8 @@
       const parq = parqueaderos.find(p => Number(p.id_parqueadero) === Number(vehiculo.id_parqueadero));
       const disp = (parq && parq.disponibilidad) || {};
       const capTotal = Number(disp.capacidad_total ?? parq?.capacidad_total ?? 0);
-      const libresActuales = Number(disp.cupos_disponibles ?? 0);
-      const nuevosLibres = Math.min(capTotal || libresActuales + 1, libresActuales + 1);
+      const disponiblesActuales = Number(disp.cupos_disponibles ?? 0);
+      const nuevosDisponibles = Math.min(capTotal || disponiblesActuales + 1, disponiblesActuales + 1);
 
       try {
         vehiculosActivos.splice(indice, 1);
@@ -380,8 +371,8 @@
 
         await actualizarCuposEnBackend(
           vehiculo.id_parqueadero,
-          nuevosLibres,
-          `Salida de placa ${vehiculo.placa} (${etiquetaTiempo}) · Total cobrado: ${formatearPesos(totalPagar)}.`
+          nuevosDisponibles,
+          `Salida de ${vehiculo.placa} (${etiquetaTiempo}) · Total: ${formatearPesos(totalPagar)}.`
         );
       } catch (err) {
         mensajeEstado.style.color = '#991b1b';
@@ -392,13 +383,13 @@
     formAjuste.addEventListener('submit', async (e) => {
       e.preventDefault();
       const idParq = Number(selectAjusteParqueadero.value);
-      const nuevosLibres = Number(inputAjusteLibres.value);
+      const nuevosDisponibles = Number(inputAjusteLibres.value);
 
       try {
         await actualizarCuposEnBackend(
           idParq,
-          nuevosLibres,
-          `Cupos libres actualizados a ${nuevosLibres} en el parqueadero #${idParq}.`
+          nuevosDisponibles,
+          `Espacios disponibles actualizados a ${nuevosDisponibles} en el parqueadero #${idParq}.`
         );
       } catch (err) {
         mensajeEstado.style.color = '#991b1b';
@@ -412,7 +403,6 @@
     cargarParqueaderos();
     renderizarTablaVehiculos();
 
-    // Recalcula tiempo y valor a pagar cada 30 segundos en pantalla
     setInterval(renderizarTablaVehiculos, 30000);
   </script>
 </body>
