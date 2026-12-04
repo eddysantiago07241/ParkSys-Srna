@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>ParkSys - Disponibilidad</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="contenedor">
+    <h1>ParkSys</h1>
+    <p class="subtitulo">Control de disponibilidad de parqueaderos</p>
+
+    <div id="lista-cupos" class="lista-cupos">Cargando datos...</div>
+
+    <div class="caja-form">
+      <h2>Actualizar cupos manualmente</h2>
+      <form id="form-actualizar">
+        <label>
+          ID Parqueadero:
+          <input type="number" id="id_parqueadero" value="1" required>
+        </label>
+
+        <label>
+          Cupos disponibles:
+          <input type="number" id="cupos_disponibles" min="0" required>
+        </label>
+
+        <button type="submit">Guardar</button>
+      </form>
+      <p id="mensaje"></p>
+    </div>
+  </div>
+
+  <script>
+    const listaCupos = document.getElementById('lista-cupos');
+    const formActualizar = document.getElementById('form-actualizar');
+    const mensaje = document.getElementById('mensaje');
+
+    async function traerDisponibilidad() {
+      try {
+        const res = await fetch('/api/disponibilidad');
+        const datos = await res.json();
+
+        if (datos.length === 0) {
+          listaCupos.innerHTML = '<p>No hay parqueaderos registrados en disponibilidad.</p>';
+          return;
+        }
+
+        listaCupos.innerHTML = datos.map(item => `
+          <div class="tarjeta">
+            <h3>Parqueadero #${item.id_parqueadero}</h3>
+            <p>Disponibles: <strong>${item.cupos_disponibles}</strong> de ${item.capacidad_total}</p>
+            <small>Manual: ${item.actualizacion_manual ? 'Sí' : 'No'}</small>
+          </div>
+        `).join('');
+      } catch (err) {
+        listaCupos.innerHTML = '<p>Error al cargar los datos.</p>';
+      }
+    }
+
+    formActualizar.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('id_parqueadero').value;
+      const cupos = Number(document.getElementById('cupos_disponibles').value);
+
+      try {
+        const res = await fetch(`/api/disponibilidad/${id}/cupos`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cupos_disponibles: cupos })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          mensaje.style.color = 'crimson';
+          mensaje.textContent = data.mensaje || 'No se pudo actualizar';
+          return;
+        }
+
+        mensaje.style.color = 'green';
+        mensaje.textContent = data.mensaje || 'Actualizado';
+        traerDisponibilidad();
+      } catch (err) {
+        mensaje.style.color = 'crimson';
+        mensaje.textContent = 'Error de conexión con el servidor';
+      }
+    });
+
+    traerDisponibilidad();
+  </script>
+</body>
+</html>
