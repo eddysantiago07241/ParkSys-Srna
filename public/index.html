@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ParkSys — Parqueaderos y Disponibilidad</title>
+  <title>ParkSys — Control Operativo de Parqueaderos</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,9 +11,13 @@
     <header class="header">
       <div>
         <h1>ParkSys</h1>
-        <p>Consulta de parqueaderos, cupos disponibles y tarifas</p>
+        <p>Control de espacios ocupados, cupos libres, ingresos y tarifas</p>
       </div>
-      <button type="button" class="btn-secundario" id="btn-refrescar">Actualizar vista</button>
+      <div class="resumen-global" id="resumen-global">
+        <span>Total ocupados: <strong>0</strong></span>
+        <span>Total libres: <strong>0</strong></span>
+        <span>Entradas registradas: <strong>0</strong></span>
+      </div>
     </header>
 
     <section class="filtros" aria-label="Filtros de búsqueda">
@@ -28,6 +32,7 @@
       </select>
       <button type="button" id="btn-buscar">Buscar</button>
       <button type="button" class="btn-secundario" id="btn-limpiar">Limpiar</button>
+      <button type="button" class="btn-secundario" id="btn-refrescar">Refrescar</button>
     </section>
 
     <main id="grid-parqueaderos" class="grid-parqueaderos">
@@ -35,17 +40,17 @@
     </main>
 
     <section class="panel-admin">
-      <h2>Actualización manual de cupos</h2>
-      <form id="form-cupos" class="form-cupos">
+      <h2>Registrar cantidad de espacios ocupados</h2>
+      <form id="form-ocupados" class="form-cupos">
         <label>
-          ID Parqueadero
-          <input type="number" id="id_parqueadero" min="1" value="1" required />
+          Parqueadero
+          <select id="id_parqueadero" required></select>
         </label>
         <label>
-          Cupos disponibles
-          <input type="number" id="cupos_disponibles" min="0" required />
+          Espacios ocupados ahora
+          <input type="number" id="espacios_ocupados" min="0" required />
         </label>
-        <button type="submit">Guardar cupos</button>
+        <button type="submit">Actualizar ocupación</button>
       </form>
       <p id="mensaje-estado"></p>
     </section>
@@ -55,8 +60,15 @@
     const grid = document.getElementById('grid-parqueaderos');
     const filtroCiudad = document.getElementById('filtro-ciudad');
     const filtroDisponible = document.getElementById('filtro-disponible');
-    const formCupos = document.getElementById('form-cupos');
+    const selectParqueadero = document.getElementById('id_parqueadero');
+    const inputOcupados = document.getElementById('espacios_ocupados');
+    const formOcupados = document.getElementById('form-ocupados');
     const mensajeEstado = document.getElementById('mensaje-estado');
+    const resumenGlobal = document.getElementById('resumen-global');
+
+    // Lleva el conteo de vehículos que han entrado durante la sesión activa
+    let entradasRegistradas = 0;
+    let parqueaderosActuales = [];
 
     function formatearPesos(valor) {
       if (typeof valor !== 'number') return valor;
@@ -66,6 +78,112 @@
         maximumFractionDigits: 0
       }).format(valor);
     }
+
+    function actualizarResumenGlobal(lista) {
+      let totalOcupados = 0;
+      let totalLibres = 0;
+
+      lista.forEach((p) => {
+        const disp = p.disponibilidad || {};
+        const libres = disp.cupos_disponibles ?? 0;
+        const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
+        const ocupados = Math.max(0, cap - libres);
+        totalOcupados += ocupados;
+        totalLibres += libres;
+      });
+
+      resumenGlobal.innerHTML = `
+        <span>Total ocupados: <strong>${totalOcupados}</strong></span>
+        <span>Total libres: <strong>${totalLibres}</strong></span>
+        <span>Entradas registradas: <strong>${entradasRegistradas}</strong></span>
+      `;
+    }
+
+    function poblarSelectParqueaderos(lista) {
+      const valorPrevio = selectParqueadero.value;
+      selectParqueadero.innerHTML = lista.map((p) => {
+        const disp = p.disponibilidad || {};
+        const libres = disp.cupos_disponibles ?? 0;
+        const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
+        const ocupados = Math.max(0, cap - libres);
+        return `<option value="${p.id_parqueadero}">#${p.id_parqueadero} — ${p.nombre || 'Parqueadero'} (${ocupados}/${cap} ocupados)</option>`;
+      }).join('');
+
+      if (valorPrevio && lista.some(p => String(p.id_parqueadero) === String(valorPrevio))) {
+        selectParqueadero.value = valorPrevio;
+      }
+      sincronizarInputOcupados();
+    }
+
+    function sincronizarInputOcupados() {
+      const idSel = Number(selectParqueadero.value);
+      const encontrado = parqueaderosActuales.find(p => Number(p.id_parqueadero) === idSel);
+      if (!encontrado) return;
+      const disp = encontrado.disponibilidad || {};
+      const libres = disp.cupos_disponibles ?? 0;
+      const cap = disp.capacidad_total ?? encontrado.capacidad_total ?? 0;
+      inputOcupados.max = cap;
+      inputOcupados.value = Math.max(0, cap - libres);
+    }
+
+    async function guardarCuposDisponibles(idParqueadero, nuevosCuposDisponibles, textoExito) {
+      mensajeEstado.style.color = '#475569';
+      mensajeEstado.textContent = 'Actualizando registro en el servidor...';
+
+      const res = await fetch(`/api/disponibilidad/${idParqueadero}/cupos`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cupos_disponibles: nuevosCuposDisponibles })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = data.mensaje || 'No se pudo actualizar la disponibilidad';
+        return false;
+      }
+
+      mensajeEstado.style.color = '#166534';
+      mensajeEstado.textContent = textoExito || data.mensaje || 'Actualización guardada';
+      await cargarParqueaderos();
+      return true;
+    }
+
+    window.registrarMovimiento = async function (idParqueadero, deltaEntrada) {
+      const p = parqueaderosActuales.find(item => Number(item.id_parqueadero) === Number(idParqueadero));
+      if (!p) return;
+
+      const disp = p.disponibilidad || {};
+      const libresActuales = disp.cupos_disponibles ?? 0;
+      const capTotal = disp.capacidad_total ?? p.capacidad_total ?? 0;
+
+      // deltaEntrada = +1 significa entra 1 vehículo (disminuyen libres en 1)
+      // deltaEntrada = -1 significa sale 1 vehículo (aumentan libres en 1)
+      const nuevosLibres = libresActuales - deltaEntrada;
+
+      if (nuevosLibres < 0) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = 'No hay cupos libres para registrar más entradas.';
+        return;
+      }
+      if (nuevosLibres > capTotal) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = 'Los cupos disponibles no pueden superar la capacidad total.';
+        return;
+      }
+
+      if (deltaEntrada > 0) {
+        entradasRegistradas += deltaEntrada;
+      }
+
+      await guardarCuposDisponibles(
+        idParqueadero,
+        nuevosLibres,
+        deltaEntrada > 0
+          ? `Entrada registrada en parqueadero #${idParqueadero}. Quedan ${nuevosLibres} cupos libres.`
+          : `Salida registrada en parqueadero #${idParqueadero}. Ahora hay ${nuevosLibres} cupos libres.`
+      );
+    };
 
     async function cargarParqueaderos() {
       grid.innerHTML = '<p>Cargando parqueaderos...</p>';
@@ -83,17 +201,23 @@
         const res = await fetch(`/api/parqueaderos${query}`);
         if (!res.ok) throw new Error('Error al consultar la API');
         const datos = await res.json();
+        parqueaderosActuales = Array.isArray(datos) ? datos : [];
 
-        if (!Array.isArray(datos) || datos.length === 0) {
+        actualizarResumenGlobal(parqueaderosActuales);
+        poblarSelectParqueaderos(parqueaderosActuales);
+
+        if (parqueaderosActuales.length === 0) {
           grid.innerHTML = '<p>No se encontraron parqueaderos con esos filtros.</p>';
           return;
         }
 
-        grid.innerHTML = datos.map((p) => {
+        grid.innerHTML = parqueaderosActuales.map((p) => {
           const disp = p.disponibilidad || {};
-          const disponibles = disp.cupos_disponibles ?? 0;
-          const total = disp.capacidad_total ?? p.capacidad_total ?? 0;
-          const hayCupo = disponibles > 0;
+          const libres = disp.cupos_disponibles ?? 0;
+          const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
+          const ocupados = Math.max(0, cap - libres);
+          const porcentajeOcupacion = cap > 0 ? Math.round((ocupados / cap) * 100) : 0;
+          const hayCupo = libres > 0;
 
           const tarifasHtml = Array.isArray(p.tarifas) && p.tarifas.length > 0
             ? `<ul class="tarifas-lista">${p.tarifas.map(t => `
@@ -113,15 +237,31 @@
                     <p class="ciudad">ID #${p.id_parqueadero} · ${p.ciudad || 'Sin ciudad'}</p>
                   </div>
                   <span class="badge ${hayCupo ? 'disponible' : 'lleno'}">
-                    ${hayCupo ? 'Disponible' : 'Sin cupo'}
+                    ${hayCupo ? `${libres} libres` : 'Lleno'}
                   </span>
                 </div>
                 ${p.direccion ? `<p class="ciudad" style="margin-top:6px;">${p.direccion}</p>` : ''}
               </div>
 
               <div class="cupos-box">
-                Cupos: <strong>${disponibles}</strong> / ${total}
-                ${disp.actualizacion_manual ? '<span class="ciudad"> · Manual</span>' : ''}
+                <div class="metricas-fila">
+                  <span>Ocupados: <strong>${ocupados}</strong></span>
+                  <span>Libres: <strong>${libres}</strong></span>
+                  <span>Capacidad: <strong>${cap}</strong></span>
+                </div>
+                <div class="barra-progreso">
+                  <div class="barra-relleno" style="width: ${porcentajeOcupacion}%;"></div>
+                </div>
+                <small class="ciudad">Ocupación actual: ${porcentajeOcupacion}%</small>
+              </div>
+
+              <div class="acciones-movimiento">
+                <button type="button" onclick="registrarMovimiento(${p.id_parqueadero}, 1)" ${libres <= 0 ? 'disabled' : ''}>
+                  +1 Entrada
+                </button>
+                <button type="button" class="btn-secundario" onclick="registrarMovimiento(${p.id_parqueadero}, -1)" ${ocupados <= 0 ? 'disabled' : ''}>
+                  -1 Salida
+                </button>
               </div>
 
               <div>${tarifasHtml}</div>
@@ -133,37 +273,29 @@
       }
     }
 
-    formCupos.addEventListener('submit', async (e) => {
+    formOcupados.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const id = document.getElementById('id_parqueadero').value;
-      const cupos = Number(document.getElementById('cupos_disponibles').value);
+      const id = Number(selectParqueadero.value);
+      const ocupadosDeseados = Number(inputOcupados.value);
+      const p = parqueaderosActuales.find(item => Number(item.id_parqueadero) === id);
+      if (!p) return;
 
-      mensajeEstado.style.color = '#475569';
-      mensajeEstado.textContent = 'Guardando cambios...';
-
-      try {
-        const res = await fetch(`/api/disponibilidad/${id}/cupos`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cupos_disponibles: cupos })
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          mensajeEstado.style.color = '#991b1b';
-          mensajeEstado.textContent = data.mensaje || 'No se pudo actualizar el cupo';
-          return;
-        }
-
-        mensajeEstado.style.color = '#166534';
-        mensajeEstado.textContent = data.mensaje || 'Cupos actualizados correctamente';
-        cargarParqueaderos();
-      } catch (err) {
+      const cap = (p.disponibilidad && p.disponibilidad.capacidad_total) ?? p.capacidad_total ?? 0;
+      if (ocupadosDeseados < 0 || ocupadosDeseados > cap) {
         mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = 'Error de conexión con el servidor';
+        mensajeEstado.textContent = `Los espacios ocupados deben estar entre 0 y ${cap}.`;
+        return;
       }
+
+      const nuevosCuposDisponibles = cap - ocupadosDeseados;
+      await guardarCuposDisponibles(
+        id,
+        nuevosCuposDisponibles,
+        `Ocupación actualizada a ${ocupadosDeseados} espacios ocupados (${nuevosCuposDisponibles} libres).`
+      );
     });
 
+    selectParqueadero.addEventListener('change', sincronizarInputOcupados);
     document.getElementById('btn-buscar').addEventListener('click', cargarParqueaderos);
     document.getElementById('btn-refrescar').addEventListener('click', cargarParqueaderos);
     document.getElementById('btn-limpiar').addEventListener('click', () => {
