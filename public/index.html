@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ParkSys — Control Operativo de Parqueaderos</title>
+  <title>ParkSys — Control de Placas, Tiempo y Cupos</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,300 +11,409 @@
     <header class="header">
       <div>
         <h1>ParkSys</h1>
-        <p>Control de espacios ocupados, cupos libres, ingresos y tarifas</p>
+        <p>Registro de entrada por placa, cálculo por tiempo y control de cupos</p>
       </div>
-      <div class="resumen-global" id="resumen-global">
-        <span>Total ocupados: <strong>0</strong></span>
-        <span>Total libres: <strong>0</strong></span>
-        <span>Entradas registradas: <strong>0</strong></span>
+      <div class="resumen-cupos" id="resumen-cupos">
+        <span class="pill pill-ocupados">Ocupados: <strong>0</strong></span>
+        <span class="pill pill-libres">Quedan libres: <strong>0</strong></span>
+        <span class="pill pill-total">Capacidad: <strong>0</strong></span>
       </div>
     </header>
 
-    <section class="filtros" aria-label="Filtros de búsqueda">
-      <input
-        type="text"
-        id="filtro-ciudad"
-        placeholder="Filtrar por ciudad (ej. Bogotá, Ibagué)..."
-      />
-      <select id="filtro-disponible">
-        <option value="">Todos los parqueaderos</option>
-        <option value="true">Solo con cupo disponible</option>
-      </select>
-      <button type="button" id="btn-buscar">Buscar</button>
-      <button type="button" class="btn-secundario" id="btn-limpiar">Limpiar</button>
-      <button type="button" class="btn-secundario" id="btn-refrescar">Refrescar</button>
-    </section>
-
-    <main id="grid-parqueaderos" class="grid-parqueaderos">
-      <p>Cargando parqueaderos...</p>
-    </main>
-
-    <section class="panel-admin">
-      <h2>Registrar cantidad de espacios ocupados</h2>
-      <form id="form-ocupados" class="form-cupos">
+    <section class="panel">
+      <h2>Registrar entrada de vehículo</h2>
+      <form id="form-entrada" class="grid-form">
         <label>
           Parqueadero
           <select id="id_parqueadero" required></select>
         </label>
+
         <label>
-          Espacios ocupados ahora
-          <input type="number" id="espacios_ocupados" min="0" required />
+          Placa
+          <input
+            type="text"
+            id="placa"
+            placeholder="Ej. ABC123"
+            maxlength="10"
+            required
+          />
         </label>
-        <button type="submit">Actualizar ocupación</button>
+
+        <label>
+          Tipo de vehículo
+          <select id="tipo_vehiculo" required>
+            <option value="Carro">Carro</option>
+            <option value="Moto">Moto</option>
+            <option value="Camioneta">Camioneta</option>
+            <option value="Bicicleta">Bicicleta</option>
+          </select>
+        </label>
+
+        <label>
+          Hora de entrada
+          <input type="datetime-local" id="hora_entrada" required />
+        </label>
+
+        <label>
+          Valor de la hora (COP)
+          <input
+            type="number"
+            id="valor_hora"
+            min="100"
+            step="100"
+            value="3500"
+            required
+          />
+        </label>
+
+        <div class="form-accion">
+          <button type="submit">Registrar entrada</button>
+        </div>
       </form>
       <p id="mensaje-estado"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Vehículos actualmente dentro y cobro por tiempo</h2>
+        <span class="ayuda-cobro">Cobro: valor hora × horas transcurridas (mínimo 1 hora / fracción redondea arriba)</span>
+      </div>
+
+      <div class="tabla-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Placa</th>
+              <th>Tipo</th>
+              <th>Parqueadero</th>
+              <th>Hora entrada</th>
+              <th>Tiempo estado</th>
+              <th>Valor / hora</th>
+              <th>Total a pagar</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpo-vehiculos">
+            <tr>
+              <td colspan="8" class="vacio">No hay vehículos registrados todavía.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel compacto">
+      <h2>Ajuste directo de cupos libres</h2>
+      <form id="form-ajuste-cupos" class="form-inline">
+        <label>
+          Parqueadero
+          <select id="ajuste_parqueadero"></select>
+        </label>
+        <label>
+          Espacios que quedan libres
+          <input type="number" id="ajuste_libres" min="0" required />
+        </label>
+        <button type="submit" class="btn-secundario">Guardar cupos</button>
+      </form>
     </section>
   </div>
 
   <script>
-    const grid = document.getElementById('grid-parqueaderos');
-    const filtroCiudad = document.getElementById('filtro-ciudad');
-    const filtroDisponible = document.getElementById('filtro-disponible');
-    const selectParqueadero = document.getElementById('id_parqueadero');
-    const inputOcupados = document.getElementById('espacios_ocupados');
-    const formOcupados = document.getElementById('form-ocupados');
-    const mensajeEstado = document.getElementById('mensaje-estado');
-    const resumenGlobal = document.getElementById('resumen-global');
+    const STORAGE_VEHICULOS = 'parksys_vehiculos_activos_v1';
 
-    // Lleva el conteo de vehículos que han entrado durante la sesión activa
-    let entradasRegistradas = 0;
-    let parqueaderosActuales = [];
+    const resumenCupos = document.getElementById('resumen-cupos');
+    const selectParqueadero = document.getElementById('id_parqueadero');
+    const selectAjusteParqueadero = document.getElementById('ajuste_parqueadero');
+    const inputPlaca = document.getElementById('placa');
+    const selectTipo = document.getElementById('tipo_vehiculo');
+    const inputHoraEntrada = document.getElementById('hora_entrada');
+    const inputValorHora = document.getElementById('valor_hora');
+    const inputAjusteLibres = document.getElementById('ajuste_libres');
+    const formEntrada = document.getElementById('form-entrada');
+    const formAjuste = document.getElementById('form-ajuste-cupos');
+    const cuerpoVehiculos = document.getElementById('cuerpo-vehiculos');
+    const mensajeEstado = document.getElementById('mensaje-estado');
+
+    let parqueaderos = [];
+    let vehiculosActivos = JSON.parse(localStorage.getItem(STORAGE_VEHICULOS) || '[]');
+
+    function setHoraActualInput() {
+      const ahora = new Date();
+      ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
+      inputHoraEntrada.value = ahora.toISOString().slice(0, 16);
+    }
 
     function formatearPesos(valor) {
-      if (typeof valor !== 'number') return valor;
       return new Intl.NumberFormat('es-CO', {
         style: 'currency',
         currency: 'COP',
         maximumFractionDigits: 0
-      }).format(valor);
+      }).format(Number(valor) || 0);
     }
 
-    function actualizarResumenGlobal(lista) {
-      let totalOcupados = 0;
-      let totalLibres = 0;
+    function formatearHoraCorta(isoStr) {
+      const fecha = new Date(isoStr);
+      if (Number.isNaN(fecha.getTime())) return isoStr;
+      return fecha.toLocaleTimeString('es-CO', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
 
-      lista.forEach((p) => {
+    function calcularTiempoYTotal(horaEntradaIso, valorHora) {
+      const inicio = new Date(horaEntradaIso).getTime();
+      const ahora = Date.now();
+      const diffMs = Math.max(0, ahora - inicio);
+
+      const totalMinutos = Math.floor(diffMs / 60000);
+      const horasEnteras = Math.floor(totalMinutos / 60);
+      const minutosRestantes = totalMinutos % 60;
+
+      // Mínimo 1 hora cobrable; cada fracción de hora adicional se redondea hacia arriba
+      const horasFacturables = Math.max(1, Math.ceil(diffMs / 3600000));
+      const totalPagar = horasFacturables * Number(valorHora || 0);
+
+      const etiquetaTiempo = `${horasEnteras}h ${minutosRestantes}m (${horasFacturables}h cobr.)`;
+
+      return {
+        etiquetaTiempo,
+        horasFacturables,
+        totalPagar
+      };
+    }
+
+    function guardarVehiculosLocal() {
+      localStorage.setItem(STORAGE_VEHICULOS, JSON.stringify(vehiculosActivos));
+    }
+
+    function actualizarContadoresCupos() {
+      let capacidadTotal = 0;
+      let libresTotal = 0;
+
+      parqueaderos.forEach((p) => {
         const disp = p.disponibilidad || {};
-        const libres = disp.cupos_disponibles ?? 0;
-        const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
-        const ocupados = Math.max(0, cap - libres);
-        totalOcupados += ocupados;
-        totalLibres += libres;
+        const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
+        const libres = Number(disp.cupos_disponibles ?? cap);
+        capacidadTotal += cap;
+        libresTotal += libres;
       });
 
-      resumenGlobal.innerHTML = `
-        <span>Total ocupados: <strong>${totalOcupados}</strong></span>
-        <span>Total libres: <strong>${totalLibres}</strong></span>
-        <span>Entradas registradas: <strong>${entradasRegistradas}</strong></span>
+      const ocupadosTotal = Math.max(0, capacidadTotal - libresTotal);
+
+      resumenCupos.innerHTML = `
+        <span class="pill pill-ocupados">Ocupados: <strong>${ocupadosTotal}</strong></span>
+        <span class="pill pill-libres">Quedan libres: <strong>${libresTotal}</strong></span>
+        <span class="pill pill-total">Capacidad: <strong>${capacidadTotal}</strong></span>
       `;
     }
 
-    function poblarSelectParqueaderos(lista) {
-      const valorPrevio = selectParqueadero.value;
-      selectParqueadero.innerHTML = lista.map((p) => {
+    function poblarSelectsParqueaderos() {
+      if (!parqueaderos.length) {
+        selectParqueadero.innerHTML = '<option value="1">Parqueadero #1</option>';
+        selectAjusteParqueadero.innerHTML = '<option value="1">Parqueadero #1</option>';
+        return;
+      }
+
+      const prevEntrada = selectParqueadero.value;
+      const opciones = parqueaderos.map((p) => {
         const disp = p.disponibilidad || {};
-        const libres = disp.cupos_disponibles ?? 0;
-        const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
+        const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
+        const libres = Number(disp.cupos_disponibles ?? cap);
         const ocupados = Math.max(0, cap - libres);
-        return `<option value="${p.id_parqueadero}">#${p.id_parqueadero} — ${p.nombre || 'Parqueadero'} (${ocupados}/${cap} ocupados)</option>`;
+        return `<option value="${p.id_parqueadero}">#${p.id_parqueadero} — ${p.nombre || 'Sede'} (${ocupados} ocup. / ${libres} libres)</option>`;
       }).join('');
 
-      if (valorPrevio && lista.some(p => String(p.id_parqueadero) === String(valorPrevio))) {
-        selectParqueadero.value = valorPrevio;
+      selectParqueadero.innerHTML = opciones;
+      selectAjusteParqueadero.innerHTML = opciones;
+
+      if (prevEntrada && parqueaderos.some(p => String(p.id_parqueadero) === String(prevEntrada))) {
+        selectParqueadero.value = prevEntrada;
+        selectAjusteParqueadero.value = prevEntrada;
       }
-      sincronizarInputOcupados();
+
+      sincronizarInputAjuste();
     }
 
-    function sincronizarInputOcupados() {
-      const idSel = Number(selectParqueadero.value);
-      const encontrado = parqueaderosActuales.find(p => Number(p.id_parqueadero) === idSel);
-      if (!encontrado) return;
-      const disp = encontrado.disponibilidad || {};
-      const libres = disp.cupos_disponibles ?? 0;
-      const cap = disp.capacidad_total ?? encontrado.capacidad_total ?? 0;
-      inputOcupados.max = cap;
-      inputOcupados.value = Math.max(0, cap - libres);
+    function sincronizarInputAjuste() {
+      const id = Number(selectAjusteParqueadero.value);
+      const p = parqueaderos.find(item => Number(item.id_parqueadero) === id);
+      if (!p) return;
+      const disp = p.disponibilidad || {};
+      const cap = Number(disp.capacidad_total ?? p.capacidad_total ?? 0);
+      const libres = Number(disp.cupos_disponibles ?? cap);
+      inputAjusteLibres.max = cap;
+      inputAjusteLibres.value = libres;
     }
 
-    async function guardarCuposDisponibles(idParqueadero, nuevosCuposDisponibles, textoExito) {
-      mensajeEstado.style.color = '#475569';
-      mensajeEstado.textContent = 'Actualizando registro en el servidor...';
-
+    async function actualizarCuposEnBackend(idParqueadero, nuevosLibres, msgExito) {
       const res = await fetch(`/api/disponibilidad/${idParqueadero}/cupos`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cupos_disponibles: nuevosCuposDisponibles })
+        body: JSON.stringify({ cupos_disponibles: Number(nuevosLibres) })
       });
 
       const data = await res.json();
       if (!res.ok) {
-        mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = data.mensaje || 'No se pudo actualizar la disponibilidad';
-        return false;
+        throw new Error(data.mensaje || 'Error al actualizar los cupos');
       }
 
       mensajeEstado.style.color = '#166534';
-      mensajeEstado.textContent = textoExito || data.mensaje || 'Actualización guardada';
+      mensajeEstado.textContent = msgExito || data.mensaje || 'Cupos actualizados';
       await cargarParqueaderos();
-      return true;
     }
-
-    window.registrarMovimiento = async function (idParqueadero, deltaEntrada) {
-      const p = parqueaderosActuales.find(item => Number(item.id_parqueadero) === Number(idParqueadero));
-      if (!p) return;
-
-      const disp = p.disponibilidad || {};
-      const libresActuales = disp.cupos_disponibles ?? 0;
-      const capTotal = disp.capacidad_total ?? p.capacidad_total ?? 0;
-
-      // deltaEntrada = +1 significa entra 1 vehículo (disminuyen libres en 1)
-      // deltaEntrada = -1 significa sale 1 vehículo (aumentan libres en 1)
-      const nuevosLibres = libresActuales - deltaEntrada;
-
-      if (nuevosLibres < 0) {
-        mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = 'No hay cupos libres para registrar más entradas.';
-        return;
-      }
-      if (nuevosLibres > capTotal) {
-        mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = 'Los cupos disponibles no pueden superar la capacidad total.';
-        return;
-      }
-
-      if (deltaEntrada > 0) {
-        entradasRegistradas += deltaEntrada;
-      }
-
-      await guardarCuposDisponibles(
-        idParqueadero,
-        nuevosLibres,
-        deltaEntrada > 0
-          ? `Entrada registrada en parqueadero #${idParqueadero}. Quedan ${nuevosLibres} cupos libres.`
-          : `Salida registrada en parqueadero #${idParqueadero}. Ahora hay ${nuevosLibres} cupos libres.`
-      );
-    };
 
     async function cargarParqueaderos() {
-      grid.innerHTML = '<p>Cargando parqueaderos...</p>';
-      const params = new URLSearchParams();
-      if (filtroCiudad.value.trim()) {
-        params.set('ciudad', filtroCiudad.value.trim());
-      }
-      if (filtroDisponible.value) {
-        params.set('disponible', filtroDisponible.value);
-      }
-
-      const query = params.toString() ? `?${params.toString()}` : '';
-
       try {
-        const res = await fetch(`/api/parqueaderos${query}`);
-        if (!res.ok) throw new Error('Error al consultar la API');
+        const res = await fetch('/api/parqueaderos');
+        if (!res.ok) throw new Error('No se pudieron cargar los parqueaderos');
         const datos = await res.json();
-        parqueaderosActuales = Array.isArray(datos) ? datos : [];
-
-        actualizarResumenGlobal(parqueaderosActuales);
-        poblarSelectParqueaderos(parqueaderosActuales);
-
-        if (parqueaderosActuales.length === 0) {
-          grid.innerHTML = '<p>No se encontraron parqueaderos con esos filtros.</p>';
-          return;
-        }
-
-        grid.innerHTML = parqueaderosActuales.map((p) => {
-          const disp = p.disponibilidad || {};
-          const libres = disp.cupos_disponibles ?? 0;
-          const cap = disp.capacidad_total ?? p.capacidad_total ?? 0;
-          const ocupados = Math.max(0, cap - libres);
-          const porcentajeOcupacion = cap > 0 ? Math.round((ocupados / cap) * 100) : 0;
-          const hayCupo = libres > 0;
-
-          const tarifasHtml = Array.isArray(p.tarifas) && p.tarifas.length > 0
-            ? `<ul class="tarifas-lista">${p.tarifas.map(t => `
-                <li>
-                  <strong>${t.tipo_vehiculo || 'Vehículo'}:</strong>
-                  Hora ${formatearPesos(t.valorHora)} · Fracción ${formatearPesos(t.valorFraccion)}
-                </li>
-              `).join('')}</ul>`
-            : '<p class="ciudad">Sin tarifas registradas</p>';
-
-          return `
-            <article class="tarjeta">
-              <div>
-                <div class="tarjeta-top">
-                  <div>
-                    <h3>${p.nombre || `Parqueadero #${p.id_parqueadero}`}</h3>
-                    <p class="ciudad">ID #${p.id_parqueadero} · ${p.ciudad || 'Sin ciudad'}</p>
-                  </div>
-                  <span class="badge ${hayCupo ? 'disponible' : 'lleno'}">
-                    ${hayCupo ? `${libres} libres` : 'Lleno'}
-                  </span>
-                </div>
-                ${p.direccion ? `<p class="ciudad" style="margin-top:6px;">${p.direccion}</p>` : ''}
-              </div>
-
-              <div class="cupos-box">
-                <div class="metricas-fila">
-                  <span>Ocupados: <strong>${ocupados}</strong></span>
-                  <span>Libres: <strong>${libres}</strong></span>
-                  <span>Capacidad: <strong>${cap}</strong></span>
-                </div>
-                <div class="barra-progreso">
-                  <div class="barra-relleno" style="width: ${porcentajeOcupacion}%;"></div>
-                </div>
-                <small class="ciudad">Ocupación actual: ${porcentajeOcupacion}%</small>
-              </div>
-
-              <div class="acciones-movimiento">
-                <button type="button" onclick="registrarMovimiento(${p.id_parqueadero}, 1)" ${libres <= 0 ? 'disabled' : ''}>
-                  +1 Entrada
-                </button>
-                <button type="button" class="btn-secundario" onclick="registrarMovimiento(${p.id_parqueadero}, -1)" ${ocupados <= 0 ? 'disabled' : ''}>
-                  -1 Salida
-                </button>
-              </div>
-
-              <div>${tarifasHtml}</div>
-            </article>
-          `;
-        }).join('');
+        parqueaderos = Array.isArray(datos) ? datos : [];
+        actualizarContadoresCupos();
+        poblarSelectsParqueaderos();
       } catch (err) {
-        grid.innerHTML = `<p style="color:#991b1b;">No se pudieron cargar los parqueaderos: ${err.message}</p>`;
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = err.message;
       }
     }
 
-    formOcupados.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const id = Number(selectParqueadero.value);
-      const ocupadosDeseados = Number(inputOcupados.value);
-      const p = parqueaderosActuales.find(item => Number(item.id_parqueadero) === id);
-      if (!p) return;
-
-      const cap = (p.disponibilidad && p.disponibilidad.capacidad_total) ?? p.capacidad_total ?? 0;
-      if (ocupadosDeseados < 0 || ocupadosDeseados > cap) {
-        mensajeEstado.style.color = '#991b1b';
-        mensajeEstado.textContent = `Los espacios ocupados deben estar entre 0 y ${cap}.`;
+    function renderizarTablaVehiculos() {
+      if (!vehiculosActivos.length) {
+        cuerpoVehiculos.innerHTML = `
+          <tr>
+            <td colspan="8" class="vacio">No hay vehículos registrados todavía.</td>
+          </tr>
+        `;
         return;
       }
 
-      const nuevosCuposDisponibles = cap - ocupadosDeseados;
-      await guardarCuposDisponibles(
-        id,
-        nuevosCuposDisponibles,
-        `Ocupación actualizada a ${ocupadosDeseados} espacios ocupados (${nuevosCuposDisponibles} libres).`
+      cuerpoVehiculos.innerHTML = vehiculosActivos.map((v, idx) => {
+        const { etiquetaTiempo, totalPagar } = calcularTiempoYTotal(v.hora_entrada, v.valor_hora);
+        return `
+          <tr>
+            <td><strong>${v.placa}</strong></td>
+            <td>${v.tipo_vehiculo}</td>
+            <td>#${v.id_parqueadero}</td>
+            <td>${formatearHoraCorta(v.hora_entrada)}</td>
+            <td>${etiquetaTiempo}</td>
+            <td>${formatearPesos(v.valor_hora)}</td>
+            <td><strong class="total-cobro">${formatearPesos(totalPagar)}</strong></td>
+            <td>
+              <button type="button" class="btn-salida" onclick="registrarSalidaVehiculo(${idx})">
+                Registrar salida
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    formEntrada.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const idParq = Number(selectParqueadero.value);
+      const placa = inputPlaca.value.trim().toUpperCase();
+      const tipoVehiculo = selectTipo.value;
+      const horaEntrada = inputHoraEntrada.value;
+      const valorHora = Number(inputValorHora.value);
+
+      if (!placa || !horaEntrada || Number.isNaN(valorHora) || valorHora <= 0) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = 'Completa placa, hora de entrada y un valor de hora válido.';
+        return;
+      }
+
+      const parq = parqueaderos.find(p => Number(p.id_parqueadero) === idParq);
+      const disp = (parq && parq.disponibilidad) || {};
+      const libresActuales = Number(disp.cupos_disponibles ?? 0);
+
+      if (libresActuales <= 0) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = `No quedan espacios libres en el parqueadero #${idParq}.`;
+        return;
+      }
+
+      try {
+        await actualizarCuposEnBackend(
+          idParq,
+          libresActuales - 1,
+          `Entrada registrada para placa ${placa} (${tipoVehiculo}). Quedan ${libresActuales - 1} espacios libres.`
+        );
+
+        vehiculosActivos.unshift({
+          id_parqueadero: idParq,
+          placa,
+          tipo_vehiculo: tipoVehiculo,
+          hora_entrada: horaEntrada,
+          valor_hora: valorHora
+        });
+
+        guardarVehiculosLocal();
+        renderizarTablaVehiculos();
+
+        inputPlaca.value = '';
+        setHoraActualInput();
+      } catch (err) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = err.message;
+      }
+    });
+
+    window.registrarSalidaVehiculo = async function (indice) {
+      const vehiculo = vehiculosActivos[indice];
+      if (!vehiculo) return;
+
+      const { totalPagar, etiquetaTiempo } = calcularTiempoYTotal(
+        vehiculo.hora_entrada,
+        vehiculo.valor_hora
       );
+
+      const parq = parqueaderos.find(p => Number(p.id_parqueadero) === Number(vehiculo.id_parqueadero));
+      const disp = (parq && parq.disponibilidad) || {};
+      const capTotal = Number(disp.capacidad_total ?? parq?.capacidad_total ?? 0);
+      const libresActuales = Number(disp.cupos_disponibles ?? 0);
+      const nuevosLibres = Math.min(capTotal || libresActuales + 1, libresActuales + 1);
+
+      try {
+        vehiculosActivos.splice(indice, 1);
+        guardarVehiculosLocal();
+        renderizarTablaVehiculos();
+
+        await actualizarCuposEnBackend(
+          vehiculo.id_parqueadero,
+          nuevosLibres,
+          `Salida de placa ${vehiculo.placa} (${etiquetaTiempo}) · Total cobrado: ${formatearPesos(totalPagar)}.`
+        );
+      } catch (err) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = err.message;
+      }
+    };
+
+    formAjuste.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const idParq = Number(selectAjusteParqueadero.value);
+      const nuevosLibres = Number(inputAjusteLibres.value);
+
+      try {
+        await actualizarCuposEnBackend(
+          idParq,
+          nuevosLibres,
+          `Cupos libres actualizados a ${nuevosLibres} en el parqueadero #${idParq}.`
+        );
+      } catch (err) {
+        mensajeEstado.style.color = '#991b1b';
+        mensajeEstado.textContent = err.message;
+      }
     });
 
-    selectParqueadero.addEventListener('change', sincronizarInputOcupados);
-    document.getElementById('btn-buscar').addEventListener('click', cargarParqueaderos);
-    document.getElementById('btn-refrescar').addEventListener('click', cargarParqueaderos);
-    document.getElementById('btn-limpiar').addEventListener('click', () => {
-      filtroCiudad.value = '';
-      filtroDisponible.value = '';
-      cargarParqueaderos();
-    });
+    selectAjusteParqueadero.addEventListener('change', sincronizarInputAjuste);
 
+    setHoraActualInput();
     cargarParqueaderos();
+    renderizarTablaVehiculos();
+
+    // Recalcula tiempo y valor a pagar cada 30 segundos en pantalla
+    setInterval(renderizarTablaVehiculos, 30000);
   </script>
 </body>
 </html>

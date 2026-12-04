@@ -1,15 +1,11 @@
 :root {
-  --bg: #f4f6f9;
+  --bg: #f1f5f9;
   --card: #ffffff;
-  --text: #1e293b;
+  --text: #0f172a;
   --muted: #64748b;
   --primary: #0f766e;
   --primary-hover: #115e59;
   --border: #e2e8f0;
-  --ok-bg: #dcfce7;
-  --ok-text: #166534;
-  --warn-bg: #fee2e2;
-  --warn-text: #991b1b;
 }
 
 * {
@@ -22,13 +18,15 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
-  line-height: 1.5;
   padding: 24px 16px;
 }
 
 .app {
-  max-width: 1060px;
+  max-width: 1120px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .header {
@@ -37,219 +35,178 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  margin-bottom: 22px;
 }
 
 .header h1 {
-  font-size: 1.8rem;
+  font-size: 1.75rem;
   color: var(--primary);
 }
 
 .header p {
   color: var(--muted);
-  font-size: 0.95rem;
-}
-
-.resumen-global {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  background: var(--card);
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  font-size: 0.88rem;
-}
-
-.filtros {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  background: var(--card);
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  margin-bottom: 22px;
-}
-
-.filtros input,
-.filtros select,
-.filtros button,
-.form-cupos input,
-.form-cupos select,
-.form-cupos button {
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
   font-size: 0.92rem;
 }
 
-.filtros input {
-  flex: 1;
-  min-width: 180px;
+.resumen-cupos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.pill-ocupados {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.pill-libres {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.panel h2 {
+  font-size: 1.15rem;
+  margin-bottom: 14px;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.panel-header h2 {
+  margin-bottom: 0;
+}
+
+.ayuda-cobro {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.grid-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+input,
+select {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  color: var(--text);
+  background: #fff;
 }
 
 button {
   background: var(--primary);
   color: #fff;
-  border: none !important;
-  cursor: pointer;
-  font-weight: 600;
-  padding: 9px 13px;
+  border: none;
   border-radius: 8px;
-  transition: background 0.15s ease;
+  padding: 10px 16px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover {
   background: var(--primary-hover);
 }
 
-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .btn-secundario {
-  background: #475569 !important;
+  background: #475569;
 }
 
-.btn-secundario:hover:not(:disabled) {
-  background: #334155 !important;
+.btn-secundario:hover {
+  background: #334155;
 }
 
-.grid-parqueaderos {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
-  margin-bottom: 28px;
+.btn-salida {
+  background: #b91c1c;
+  padding: 7px 12px;
+  font-size: 0.84rem;
 }
 
-.tarjeta {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 18px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+.btn-salida:hover {
+  background: #991b1b;
 }
 
-.tarjeta-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.tarjeta h3 {
-  font-size: 1.1rem;
-}
-
-.ciudad {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.badge {
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.badge.disponible {
-  background: var(--ok-bg);
-  color: var(--ok-text);
-}
-
-.badge.lleno {
-  background: var(--warn-bg);
-  color: var(--warn-text);
-}
-
-.cupos-box {
-  background: #f8fafc;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 0.88rem;
-}
-
-.metricas-fila {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.barra-progreso {
-  width: 100%;
-  height: 8px;
-  background: #e2e8f0;
-  border-radius: 999px;
-  overflow: hidden;
-  margin-bottom: 4px;
-}
-
-.barra-relleno {
-  height: 100%;
-  background: var(--primary);
-  transition: width 0.25s ease;
-}
-
-.acciones-movimiento {
-  display: flex;
-  gap: 8px;
-}
-
-.acciones-movimiento button {
-  flex: 1;
-  font-size: 0.85rem;
-}
-
-.tarifas-lista {
-  list-style: none;
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-
-.tarifas-lista li + li {
-  margin-top: 4px;
-}
-
-.panel-admin {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 20px;
-}
-
-.panel-admin h2 {
-  font-size: 1.15rem;
-  margin-bottom: 12px;
-}
-
-.form-cupos {
+.form-inline {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-end;
 }
 
-.form-cupos label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-
 #mensaje-estado {
-  margin-top: 10px;
-  font-size: 0.9rem;
+  margin-top: 12px;
+  font-size: 0.92rem;
   font-weight: 600;
   min-height: 20px;
+}
+
+.tabla-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.total-cobro {
+  color: var(--primary);
+}
+
+.vacio {
+  text-align: center;
+  color: var(--muted);
+  padding: 20px;
 }
